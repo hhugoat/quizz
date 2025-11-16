@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Quiz - Joueur</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --text: #f9fafb;
+      --muted: #9ca3af;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, sans-serif;
+      background: radial-gradient(circle at top, #1f2937 0%, #020617 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 900px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .card {
+      background: rgba(15,23,42,0.92);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    h1 {
+      margin: 0 0 1rem 0;
+      font-size: 1.6rem;
+      text-align: center;
+    }
+
+    .register {
+      margin-bottom: 1rem;
+      background: rgba(15,23,42,0.8);
+      border-radius: 0.8rem;
+      padding: 1rem;
+      border: 1px solid rgba(148,163,184,0.3);
+    }
+
+    .register label {
+      display: block;
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+    }
+
+    .register input {
+      width: 100%;
+      padding: 0.6rem;
+      border-radius: 0.5rem;
+      border: 1px solid #4b5563;
+      background: #020617;
+      color: var(--text);
+      font-size: 1rem;
+    }
+
+    .register button {
+      margin-top: 0.7rem;
+      width: 100%;
+      padding: 0.7rem;
+      border-radius: 0.6rem;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .register button:active {
+      background: #059669;
+    }
+
+    .question-text {
+      font-size: 1.4rem;
+      margin-bottom: 1rem;
+      text-align: center;
+    }
+
+    .choices {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .choices button {
+      width: 100%;
+      padding: 0.8rem;
+      border-radius: 0.6rem;
+      border: 1px solid rgba(148,163,184,0.3);
+      background: #020617;
+      color: var(--text);
+      font-size: 1rem;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.05s ease, background 0.1s ease, border 0.1s ease;
+    }
+
+    .choices button:active {
+      transform: scale(0.98);
+      background: #111827;
+    }
+
+    .result {
+      margin-top: 0.8rem;
+      font-size: 1.1rem;
+      min-height: 1.4em;
+      text-align: center;
+    }
+
+    .result.ok {
+      color: var(--accent);
+    }
+
+    .result.ko {
+      color: var(--danger);
+    }
+
+    @media (max-width: 600px) {
+      h1 {
+        font-size: 1.4rem;
+      }
+      .question-text {
+        font-size: 1.25rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Carte joueur -->
+    <div class="card">
+      <h1>Quiz – Joueur</h1>
+
+      <div class="register" id="register">
+        <label for="name">Choisis ton pseudo :</label>
+        <input type="text" id="name" placeholder="Ex : Hugo">
+        <button id="registerBtn">Valider</button>
+      </div>
+
+      <div class="question-text" id="question">
+        Enregistre ton pseudo pour commencer.
+      </div>
+
+      <div class="choices" id="choices"></div>
+
+      <div class="result" id="result"></div>
+    </div>
+
+  </div>
+
+  <script>
+    const socket = io();
+    let registered = false;
+    let currentQuestion = null;
+    let answersVisible = false;
+
+    function renderChoices(q) {
+      const container = document.getElementById("choices");
+      container.innerHTML = "";
+
+      q.choices.forEach((choice, index) => {
+        const btn = document.createElement("button");
+        btn.textContent = choice;
+
+        btn.onclick = () => {
+          if (!registered) {
+            alert("Enregistre ton pseudo avant de répondre !");
+            return;
+          }
+          if (!answersVisible) {
+            alert("Les réponses ne sont pas encore affichées par l'animateur.");
+            return;
+          }
+          socket.emit("answer", { choice: index });
+        };
+
+        container.appendChild(btn);
+      });
+    }
+
+    socket.on("connect", () => {
+      socket.emit("get_question");
+    });
+
+    // Nouvelle question → réponses cachées
+    socket.on("question_data", (q) => {
+      currentQuestion = q;
+      answersVisible = false;
+
+      document.getElementById("result").textContent = "";
+      document.getElementById("result").className = "result";
+
+      if (q.id === -1) {
+        document.getElementById("question").textContent = q.question;
+        document.getElementById("choices").innerHTML = "";
+        return;
+      }
+
+      document.getElementById("question").textContent = q.question;
+      document.getElementById("choices").innerHTML = "";
+    });
+
+    // Les réponses apparaissent quand l'host lance le timer
+    socket.on("answers_reveal", () => {
+      answersVisible = true;
+      if (currentQuestion && currentQuestion.id !== -1) {
+        renderChoices(currentQuestion);
+      }
+    });
+
+    // Résultat pour CE joueur
+    socket.on("answer_result_player", (res) => {
+      const resultDiv = document.getElementById("result");
+      if (res.correct) {
+        resultDiv.textContent = "✅ Bonne réponse !";
+        resultDiv.className = "result ok";
+      } else {
+        resultDiv.textContent = "❌ Mauvaise réponse.";
+        resultDiv.className = "result ko";
+      }
+    });
+
+    // Le joueur a déjà répondu
+    socket.on("answer_rejected", () => {
+      const resultDiv = document.getElementById("result");
+      resultDiv.textContent = "⏱ Tu as déjà répondu à cette question.";
+      resultDiv.className = "result";
+    });
+
+    // Enregistrement du pseudo
+    document.getElementById("registerBtn").onclick = () => {
+      const input = document.getElementById("name");
+      const name = input.value.trim() || "Joueur";
+      socket.emit("register_player", { name });
+      registered = true;
+      document.getElementById("register").style.display = "none";
+      socket.emit("get_question");
+    };
+  </script>
+
+</body>
+</html>

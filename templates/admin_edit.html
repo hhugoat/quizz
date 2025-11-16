@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Modifier la question {{ q.id }}</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #202124;
+      color: #fff;
+      padding: 1rem 2rem;
+    }
+    h1 {
+      font-size: 1.7rem;
+      margin-bottom: 1rem;
+    }
+    form {
+      border: 1px solid #444;
+      padding: 1rem;
+      border-radius: 0.5rem;
+      max-width: 500px;
+    }
+    label {
+      display: block;
+      margin-top: 0.5rem;
+    }
+    input[type="text"],
+    textarea,
+    select {
+      width: 100%;
+      margin-top: 0.2rem;
+      padding: 0.3rem;
+      border-radius: 0.3rem;
+      border: 1px solid #555;
+      background: #111;
+      color: #fff;
+    }
+    button[type="submit"] {
+      margin-top: 0.8rem;
+      padding: 0.5rem 1rem;
+      border-radius: 0.3rem;
+      border: none;
+      background: #0066cc;
+      color: #fff;
+      font-size: 1rem;
+    }
+    a {
+      color: #ccc;
+    }
+  </style>
+</head>
+<body>
+  <h1>Modifier la question #{{ q.id }}</h1>
+
+  <form method="post">
+    <label for="question">Question :</label>
+    <textarea id="question" name="question" rows="3" required>{{ q.question }}</textarea>
+
+    <label>Choix 1 :</label>
+    <input type="text" name="choice1" value="{{ choices_filled[0] }}" required>
+
+    <label>Choix 2 :</label>
+    <input type="text" name="choice2" value="{{ choices_filled[1] }}" required>
+
+    <label>Choix 3 (optionnel) :</label>
+    <input type="text" name="choice3" value="{{ choices_filled[2] }}">
+
+    <label>Choix 4 (optionnel) :</label>
+    <input type="text" name="choice4" value="{{ choices_filled[3] }}">
+
+    <label for="answer">Index de la bonne réponse :</label>
+    <select id="answer" name="answer">
+      <option value="0" {% if q.answer == 0 %}selected{% endif %}>0 (Choix 1)</option>
+      <option value="1" {% if q.answer == 1 %}selected{% endif %}>1 (Choix 2)</option>
+      <option value="2" {% if q.answer == 2 %}selected{% endif %}>2 (Choix 3)</option>
+      <option value="3" {% if q.answer == 3 %}selected{% endif %}>3 (Choix 4)</option>
+    </select>
+
+    <button type="submit">Enregistrer</button>
+  </form>
+
+  <p style="margin-top:1rem;">
+    <a href="{{ url_for('admin') }}">⬅ Retour à la liste des questions</a>
+  </p>
+</body>
+</html>

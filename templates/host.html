@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Quiz - Host</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --accent: #10b981;
+      --accent-soft: #059669;
+      --danger: #ef4444;
+      --text: #f9fafb;
+      --muted: #9ca3af;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #1f2937 0, #020617 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 900px;
+      padding: 1rem;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin: 0 0 0.5rem 0;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 1.2rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 1rem;
+    }
+
+    .card {
+      background: rgba(15, 23, 42, 0.95);
+      border-radius: 0.9rem;
+      padding: 1rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    .question-text {
+      font-size: 1.3rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .choices {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 1rem 0;
+    }
+
+    .choices li {
+      padding: 0.4rem 0.6rem;
+      border-radius: 0.5rem;
+      margin-bottom: 0.3rem;
+      background: #020617;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 0.95rem;
+    }
+
+    .choice-players {
+      margin-top: 0.2rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .correct-answer {
+      border: 2px solid var(--accent);
+      background: rgba(16, 185, 129, 0.15); /* vert translucide */
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 0.7rem;
+      padding: 0.6rem 1rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:active {
+      background: var(--accent-soft);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.8);
+    }
+
+    .btn-danger:active {
+      background: rgba(239, 68, 68, 0.4);
+    }
+
+    .status {
+      margin-top: 0.7rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+      min-height: 1.2em;
+    }
+
+    .scoreboard h2 {
+      margin: 0 0 0.6rem 0;
+      font-size: 1.1rem;
+    }
+
+    .scoreboard ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .scoreboard li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.4rem 0.5rem;
+      border-radius: 0.5rem;
+      margin-bottom: 0.25rem;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 0.95rem;
+    }
+
+    .score-name {
+      color: var(--text);
+    }
+
+    .score-value {
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .last-answer {
+      margin-top: 0.5rem;
+      font-size: 0.95rem;
+      min-height: 1.2em;
+    }
+
+    .last-answer.ok {
+      color: var(--accent);
+    }
+
+    .last-answer.ko {
+      color: var(--danger);
+    }
+
+    .next-question {
+    margin-top: 1rem;
+    padding: 0.7rem;
+    background: rgba(255,255,255,0.05);
+    border-radius: 0.6rem;
+    border: 1px solid rgba(255,255,255,0.1);
+    }
+    .next-question h3 {
+    margin: 0 0 0.4rem 0;
+    font-size: 1rem;
+    color: var(--muted);
+    }
+
+
+    @media (max-width: 768px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Host – Contrôle de la partie</h1>
+    <div class="subtitle">
+      Cette page doit rester ouverte sur l'appareil de l'animateur.  
+      Seul le host peut passer à la question suivante ou remettre les scores à zéro.
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="question-text" id="question">Chargement de la question…</div>
+        <ul class="choices" id="choices"></ul>
+
+        <div class="next-question" id="nextQuestionBox">
+          <h3>Prochaine question :</h3>
+          <div id="nextQuestionText" style="opacity:0.8; font-size:1rem;"></div>
+        </div>
+
+
+    <div class="controls">
+        <button class="btn btn-primary" id="nextBtn">
+         ➡️ Question suivante
+        </button>
+        <button class="btn btn-danger" id="resetBtn">
+        🔁 Réinitialiser les scores
+        </button>
+        <button class="btn" id="revealAnswersBtn" style="background:#374151; color:#e5e7eb;">
+        👁️ Afficher les réponses (joueurs)
+        </button>
+        <button class="btn" id="showNamesOnScreenBtn" style="background:#4b5563; color:#e5e7eb;">
+        🧾 Noms sur l'écran
+        </button>
+    </div>
+
+
+
+        <div class="timer-controls" style="margin-top:0.8rem;">
+        <label for="timerDuration" style="font-size:0.9rem; color:var(--muted); display:block; margin-bottom:0.3rem;">
+            Minuteur (secondes) :
+        </label>
+        <div style="display:flex; gap:0.5rem; align-items:center;">
+            <input type="number" id="timerDuration" value="10" min="1" max="300"
+                style="width:80px; padding:0.3rem; border-radius:0.4rem; border:1px solid #4b5563; background:#020617; color:#e5e7eb;">
+            <button class="btn btn-primary" id="startTimerBtn">▶️ Lancer</button>
+            <button class="btn" id="stopTimerBtn" style="background:#374151; color:#e5e7eb;">⏹️ Arrêter</button>
+        </div>
+        </div>
+
+
+        <div class="status" id="status"></div>
+        <div id="pendingInfo" style="margin-top:0.3rem; font-size:0.9rem; color:var(--muted);"></div>
+        <div class="last-answer" id="lastAnswer"></div>
+
+      </div>
+
+      <div class="card scoreboard">
+        <h2>Scores des joueurs</h2>
+        <ul id="scores"></ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+
+    socket.on("connect", () => {
+      // On se déclare comme admin/host côté serveur
+      socket.emit("register_admin");
+      // On demande la question en cours
+      socket.emit("get_question");
+    });
+
+    // Question + réponses
+    socket.on("question_data", (q) => {
+      const qDiv = document.getElementById("question");
+      const list = document.getElementById("choices");
+      const lastAnswer = document.getElementById("lastAnswer");
+
+      lastAnswer.textContent = "";
+      lastAnswer.className = "last-answer";
+
+      if (q.id === -1) {
+        qDiv.textContent = q.question;
+        list.innerHTML = "";
+        return;
+      }
+
+      
+        qDiv.textContent = q.question;
+        list.innerHTML = "";
+        q.choices.forEach((choice, index) => {
+          const li = document.createElement("li");
+          li.textContent = `${index + 1}. ${choice}`;
+
+          // ⚡️ Mise en vert de la bonne réponse
+          if (index === q.answer) {
+          li.classList.add("correct-answer");
+          }
+
+        const namesDiv = document.createElement("div");
+        namesDiv.className = "choice-players";
+        namesDiv.id = "choice-players-" + index;
+
+        li.appendChild(namesDiv);
+        list.appendChild(li);
+        });
+      });
+
+    // Résultat global pour l'écran/host
+    socket.on("answer_result_screen", (res) => {
+      const lastAnswer = document.getElementById("lastAnswer");
+      const name = res.player_name || "Un joueur";
+
+      if (res.correct) {
+        lastAnswer.textContent = `✅ ${name} a trouvé la bonne réponse ! (Score : ${res.player_score})`;
+        lastAnswer.className = "last-answer ok";
+      } else {
+        lastAnswer.textContent = `❌ ${name} s'est trompé.`;
+        lastAnswer.className = "last-answer ko";
+      }
+    });
+
+    // Scoreboard
+    socket.on("scoreboard", (players) => {
+      const ul = document.getElementById("scores");
+      ul.innerHTML = "";
+
+      players.sort((a, b) => b.score - a.score);
+      players.forEach((p) => {
+        const li = document.createElement("li");
+        const nameSpan = document.createElement("span");
+        const scoreSpan = document.createElement("span");
+
+        nameSpan.textContent = p.name;
+        nameSpan.className = "score-name";
+
+        scoreSpan.textContent = p.score;
+        scoreSpan.className = "score-value";
+
+        li.appendChild(nameSpan);
+        li.appendChild(scoreSpan);
+        ul.appendChild(li);
+      });
+    });
+
+    socket.on("next_question_preview", (data) => {
+    const box = document.getElementById("nextQuestionText");
+    if (data.question) {
+        box.textContent = data.question;
+    } else {
+        box.textContent = "(Aucune question suivante)";
+    }
+    });
+
+
+    // Action non autorisée (au cas où)
+    socket.on("not_authorized", (data) => {
+      const status = document.getElementById("status");
+      status.textContent = "Action refusée : cet appareil n'est pas host/admin.";
+    });
+
+    socket.on("answers_update", (data) => {
+    const answers = data.answers || {};
+    const total = data.total_players ?? 0;
+    const answered = data.answered_count ?? 0;
+    const remaining = data.remaining ?? Math.max(0, total - answered);
+
+    // noms par réponse (comme tu avais déjà)
+    Object.keys(answers).forEach((key) => {
+        const idx = parseInt(key, 10);
+        const div = document.getElementById("choice-players-" + idx);
+        if (!div) return;
+
+        const names = answers[key];
+        if (!names || names.length === 0) {
+        div.textContent = "";
+        } else {
+        div.textContent = "→ " + names.join(", ");
+        }
+    });
+
+    // vider les réponses pour les choix qui n'ont plus personne
+    const allChoiceDivs = document.querySelectorAll(".choice-players");
+    allChoiceDivs.forEach((div) => {
+        const id = div.id; // "choice-players-X"
+        const idxStr = id.replace("choice-players-", "");
+        if (!answers.hasOwnProperty(idxStr)) {
+        div.textContent = "";
+        }
+    });
+
+    // afficher le nombre de joueurs n'ayant pas encore répondu
+    const pendingInfo = document.getElementById("pendingInfo");
+    if (total === 0) {
+        pendingInfo.textContent = "Aucun joueur connecté.";
+    } else if (remaining === 0) {
+        pendingInfo.textContent = `Tous les ${total} joueurs ont répondu.`;
+    } else {
+        pendingInfo.textContent = `${remaining} joueur(s) n'ont pas encore répondu (sur ${total}).`;
+    }
+    });
+
+
+
+    // Bouton "Question suivante"
+    document.getElementById("nextBtn").onclick = () => {
+      const status = document.getElementById("status");
+      status.textContent = "Passage à la question suivante…";
+      socket.emit("next_question");
+    };
+
+    // Bouton "Réinitialiser les scores"
+    document.getElementById("resetBtn").onclick = () => {
+      if (!confirm("Remettre tous les scores à zéro ?")) return;
+      const status = document.getElementById("status");
+      status.textContent = "Scores remis à zéro.";
+      socket.emit("reset_scores");
+    };
+
+    // Afficher les réponses sur les téléphones
+    document.getElementById("revealAnswersBtn").onclick = () => {
+        const status = document.getElementById("status");
+        status.textContent = "Les réponses ont été révélées aux joueurs.";
+        socket.emit("reveal_answers");
+    };
+
+
+    document.getElementById("showNamesOnScreenBtn").onclick = () => {
+         const status = document.getElementById("status");
+         status.textContent = "Demande d'affichage des noms sur l'écran.";
+         socket.emit("show_names_on_screen");
+    };
+
+
+    // Lancer le minuteur avec la durée choisie
+    document.getElementById("startTimerBtn").onclick = () => {
+    const status = document.getElementById("status");
+    const input = document.getElementById("timerDuration");
+    let duration = parseInt(input.value, 10);
+    if (isNaN(duration) || duration < 1) {
+        duration = 10;
+        input.value = 10;
+    }
+    status.textContent = `Minuteur lancé pour ${duration} s.`;
+    socket.emit("start_timer", { duration });
+    };
+
+    // Arrêter le minuteur
+    document.getElementById("stopTimerBtn").onclick = () => {
+    const status = document.getElementById("status");
+    status.textContent = "Minuteur arrêté.";
+    socket.emit("stop_timer");
+    };
+
+    // Optionnel : réagir au retour des events (si tu veux afficher quelque chose)
+    socket.on("timer_start", (data) => {
+    const status = document.getElementById("status");
+    status.textContent = `Minuteur en cours : ${data.duration} s.`;
+    });
+
+    socket.on("timer_stop", () => {
+    const status = document.getElementById("status");
+    status.textContent = "Minuteur stoppé.";
+    });
+
+    
+  </script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+[
+  {
+    "id": 0,
+    "question": "Quelle est la capitale de la France ?",
+    "choices": [
+      "Paris",
+      "Lyon",
+      "Marseille",
+      "Bordeaux"
+    ],
+    "answer": 0
+  },
+  {
+    "id": 1,
+    "question": "Combien vaut 2 + 2 ?",
+    "choices": [
+      "3",
+      "4",
+      "5",
+      "22"
+    ],
+    "answer": 1
+  },
+  {
+    "id": 2,
+    "question": "qui es le plus con ?",
+    "choices": [
+      "Hugo",
+      "Mel",
+      "zaza",
+      "SEB"
+    ],
+    "answer": 1
+  }
+]

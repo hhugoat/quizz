@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Quiz - Écran</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --text: #f9fafb;
+      --muted: #9ca3af;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, sans-serif;
+      background: radial-gradient(circle at top, #1f2937 0%, #020617 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1100px;
+      padding: 1.5rem;
+    }
+
+    .card {
+      position: relative;
+      background: rgba(15,23,42,0.92);
+      border-radius: 1rem;
+      padding: 2rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      text-align: center;
+      overflow: hidden;
+    }
+
+    .question-text {
+      font-size: 2.3rem;
+      margin-bottom: 2rem;
+    }
+
+    .choices {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 1rem;
+    }
+
+    .choices li {
+      padding: 1rem 0;
+      background: #020617;
+      border-radius: 0.6rem;
+      border: 1px solid rgba(148,163,184,0.3);
+      font-size: 1.6rem;
+      transition: background 0.2s ease, transform 0.1s ease, border 0.2s ease, color 0.2s ease;
+      position: relative;
+    }
+
+    .choice-names {
+      margin-top: 0.4rem;
+      font-size: 1.1rem;
+      color: var(--muted);
+    }
+
+    .correct-answer {
+      border: 2px solid var(--accent);
+      background: rgba(16,185,129,0.15);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .timer-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 10px;
+      background: rgba(15,23,42,0.9);
+    }
+
+    .timer-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #22c55e, #eab308, #ef4444);
+      transition: width 0.1s linear;
+    }
+
+    .timer-label {
+      position: absolute;
+      top: 14px;
+      right: 20px;
+      font-size: 1rem;
+      color: var(--muted);
+    }
+
+    .status {
+      margin-top: 1.5rem;
+      font-size: 1.5rem;
+      min-height: 1.5em;
+    }
+
+    .status.ok {
+      color: var(--accent);
+    }
+
+    .status.ko {
+      color: var(--danger);
+    }
+
+    @keyframes flash-correct {
+      0% { box-shadow: 0 0 0 rgba(34,197,94,0); }
+      20% { box-shadow: 0 0 40px rgba(34,197,94,0.9); }
+      100% { box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+    }
+
+    @keyframes flash-wrong {
+      0% { box-shadow: 0 0 0 rgba(239,68,68,0); }
+      20% { box-shadow: 0 0 40px rgba(239,68,68,0.9); }
+      100% { box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+    }
+
+    .flash-correct { animation: flash-correct 0.7s ease-out; }
+    .flash-wrong { animation: flash-wrong 0.7s ease-out; }
+
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="card" id="card">
+
+      <!-- Timer -->
+      <div class="timer-container">
+        <div class="timer-bar" id="timerBar"></div>
+      </div>
+      <div class="timer-label" id="timerLabel"></div>
+
+      <!-- Question -->
+      <div class="question-text" id="question">
+        En attente de la question…
+      </div>
+
+      <!-- Réponses -->
+      <ul class="choices" id="choices"></ul>
+
+      <!-- Statuts -->
+      <div class="status" id="statusText"></div>
+
+      <!-- Sons -->
+      <audio id="sound-correct" src="/static/correct.mp3"></audio>
+      <audio id="sound-wrong" src="/static/wrong.mp3"></audio>
+      <audio id="sound-timeup" src="/static/timeup.mp3"></audio>
+
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+
+    const card = document.getElementById("card");
+    const questionEl = document.getElementById("question");
+    const choicesEl = document.getElementById("choices");
+    const timerBar = document.getElementById("timerBar");
+    const timerLabel = document.getElementById("timerLabel");
+    const statusText = document.getElementById("statusText");
+
+    const soundCorrect = document.getElementById("sound-correct");
+    const soundWrong = document.getElementById("sound-wrong");
+    const soundTimeup = document.getElementById("sound-timeup");
+
+    let timerInterval = null;
+    let timeLeft = 0;
+    let initialDuration = 0;
+    let timerFinished = false;
+
+    let currentQuestion = null;
+    let correctRevealed = false;
+    let answerNamesByChoice = {};
+
+    function stopTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerLabel.textContent = "";
+      timerBar.style.width = "100%";
+    }
+
+    function startTimer(duration) {
+      stopTimer();
+      initialDuration = duration;
+      timeLeft = duration;
+      timerFinished = false;
+      correctRevealed = false;
+
+      timerInterval = setInterval(() => {
+        timeLeft -= 0.1;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          onTimeUp();
+        }
+        updateTimer();
+      }, 100);
+    }
+
+    function updateTimer() {
+      if (!initialDuration) return;
+      const pct = (timeLeft / initialDuration) * 100;
+      timerBar.style.width = pct + "%";
+      timerLabel.textContent = timeLeft > 0 ? timeLeft.toFixed(1) + " s" : "";
+    }
+
+    function revealCorrectAnswer() {
+      if (!currentQuestion || correctRevealed) return;
+      correctRevealed = true;
+
+      const idx = currentQuestion.answer;
+      const li = document.querySelector(`li[data-index="${idx}"]`);
+      if (li) li.classList.add("correct-answer");
+    }
+
+    function onTimeUp() {
+      stopTimer();
+      timerFinished = true;
+
+      statusText.textContent = "⏱ Temps écoulé !";
+      statusText.className = "status ko";
+
+      revealCorrectAnswer();
+
+      soundTimeup.currentTime = 0;
+      soundTimeup.play().catch(()=>{});
+
+      card.classList.add("flash-wrong");
+    }
+
+    /* --------------------------------------------------- */
+    /*                   SOCKET EVENTS                     */
+    /* --------------------------------------------------- */
+
+    socket.on("connect", () => {
+      socket.emit("get_question");
+    });
+
+    /* Nouvelle question */
+    socket.on("question_data", (q) => {
+      stopTimer();
+      timerFinished = false;
+      answerNamesByChoice = {};
+      correctRevealed = false;
+
+      statusText.textContent = "";
+      statusText.className = "status";
+
+      currentQuestion = q;
+
+      document.querySelectorAll(".choice-names").forEach(e => e.remove());
+      choicesEl.innerHTML = "";
+
+      if (q.id === -1) {
+        questionEl.textContent = q.question;
+        return;
+      }
+
+      questionEl.textContent = q.question;
+    });
+
+    /* Timer start → on révèle les réponses */
+    socket.on("timer_start", (data) => {
+      showChoices();          // 🔥 affichage des réponses
+      startTimer(data.duration);
+    });
+
+    /* Timer stop */
+    socket.on("timer_stop", () => stopTimer());
+
+    /* Révélation forcée des réponses (si tu veux un bouton host plus tard) */
+    socket.on("answers_reveal", () => showChoices());
+
+    /* Mise à jour des noms (ne pas afficher tout de suite) */
+    socket.on("answers_update", (data) => {
+      answerNamesByChoice = data.answers || {};
+    });
+
+    /* Montrer les noms sur l'écran seulement si le timer est fini */
+    socket.on("show_answer_names_on_screen", () => {
+      if (!timerFinished) return;
+
+      document.querySelectorAll(".choice-names").forEach(e => e.remove());
+
+      Object.keys(answerNamesByChoice).forEach((key) => {
+        const li = document.querySelector(`li[data-index="${key}"]`);
+        if (!li) return;
+
+        const names = answerNamesByChoice[key] || [];
+        if (names.length === 0) return;
+
+        const div = document.createElement("div");
+        div.className = "choice-names";
+        div.textContent = names.join(", ");
+        li.appendChild(div);
+      });
+    });
+
+    /* Réponse d'un joueur (NE PAS révéler la bonne réponse ici !) */
+    socket.on("answer_result_screen", (res) => {
+      card.classList.remove("flash-correct","flash-wrong");
+
+      if (res.correct) {
+        statusText.textContent = "Bonne réponse !";
+        statusText.className = "status ok";
+        soundCorrect.currentTime = 0;
+        soundCorrect.play().catch(()=>{});
+        card.classList.add("flash-correct");
+      } else {
+        statusText.textContent = "Mauvaise réponse.";
+        statusText.className = "status ko";
+        soundWrong.currentTime = 0;
+        soundWrong.play().catch(()=>{});
+        card.classList.add("flash-wrong");
+      }
+    });
+
+    /* --------------------------------------------------- */
+    /*            FONCTION: afficher les réponses          */
+    /* --------------------------------------------------- */
+
+    function showChoices() {
+      if (!currentQuestion) return;
+
+      choicesEl.innerHTML = "";
+
+      currentQuestion.choices.forEach((choice, index) => {
+        const li = document.createElement("li");
+        li.textContent = `${index + 1}. ${choice}`;
+        li.setAttribute("data-index", index);
+        choicesEl.appendChild(li);
+      });
+    }
+
+  </script>
+
+</body>
+</html>
